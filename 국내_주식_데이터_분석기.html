@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>국내 주식 데이터 분석 & 계산기</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --card: #f8fafc;
+      --ink: #111111;
+      --muted: #555555;
+      --red: #f03e2f;
+      --blue: #38a3f1;
+      --green: #22c55e;
+      --border: #111111;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'BusanDandiGothicB', 'Malgun Gothic', sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 28px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      border-bottom: 3px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+    h1 { font-size: 1.9rem; }
+    .subtitle { color: var(--muted); font-size: 0.95rem; margin-top: 4px; }
+    .tabs { display: flex; gap: 10px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 10px 18px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      font-weight: 700;
+      cursor: pointer;
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    .tab-btn.active { background: var(--ink); color: #fff; }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 2.5px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .kpi-label { font-size: 0.88rem; color: var(--muted); margin-bottom: 6px; }
+    .kpi-val { font-size: 1.6rem; font-weight: 800; }
+    .up { color: var(--green); }
+    .down { color: var(--red); }
+    .panel {
+      background: var(--bg);
+      border: 2.5px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .panel-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      align-items: end;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+    input, select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    .btn {
+      padding: 9px 16px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .btn-red { background: var(--red); }
+    .btn-dark { background: var(--ink); }
+    .sim-result {
+      margin-top: 16px;
+      padding: 14px 18px;
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+      font-size: 1rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: center; }
+    th { background: var(--ink); color: #fff; }
+    td input {
+      border: 1px solid #94a3b8;
+      padding: 4px 6px;
+      text-align: right;
+      background: #eff6ff;
+      border-radius: 4px;
+    }
+    td input[type="date"] { text-align: center; }
+    .chart-box { width: 100%; overflow-x: auto; }
+    svg { width: 100%; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>📊 국내 주식 데이터 분석 &amp; 투자 계산기</h1>
+      <div class="subtitle">폴더 내 실제 시세(2026.11.12 ~ 12.04) 기반 · 수치 수정·추가 시 실시간 재계산</div>
+    </div>
+    <div class="tabs" id="stockTabs"></div>
+  </header>
+
+  <!-- KPI 요약 -->
+  <section class="grid-4" id="kpiGrid"></section>
+
+  <!-- 차트 패널 -->
+  <section class="panel">
+    <div class="panel-title">
+      <span id="chartTitle">종가 및 5일 이동평균(MA5) 추이</span>
+      <span style="font-size:0.85rem; color:var(--muted);">파란선: 종가 / 빨간 점선: 5일 이동평균</span>
+    </div>
+    <div class="chart-box" id="chartContainer"></div>
+  </section>
+
+  <!-- 투자 수익 시뮬레이터 -->
+  <section class="panel">
+    <div class="panel-title">💰 매수·매도 수익 계산기 (시뮬레이터)</div>
+    <div class="sim-grid">
+      <div>
+        <label>투자 금액 (원)</label>
+        <input type="number" id="simAmount" value="10000000" step="100000" oninput="calcSim()" />
+      </div>
+      <div>
+        <label>매수일</label>
+        <select id="simBuyDate" onchange="calcSim()"></select>
+      </div>
+      <div>
+        <label>매도일</label>
+        <select id="simSellDate" onchange="calcSim()"></select>
+      </div>
+      <div>
+        <button class="btn btn-dark" onclick="resetDates()">전체 기간(첫날→마지막) 설정</button>
+      </div>
+    </div>
+    <div class="sim-result" id="simResult"></div>
+  </section>
+
+  <!-- 원시 데이터 편집 테이블 -->
+  <section class="panel">
+    <div class="panel-title">
+      <span>📝 일별 시세 데이터 입력 및 편집</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn" onclick="addRow()">+ 거래일 추가</button>
+        <button class="btn btn-dark" onclick="exportCSV()">CSV 내보내기</button>
+        <button class="btn btn-red" onclick="resetData()">초기 데이터 복원</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>날짜</th><th>시가</th><th>고가</th><th>저가</th><th>종가</th><th>거래량</th><th>일별 등락률</th><th>5일 이평(MA5)</th><th>삭제</th>
+          </tr>
+        </thead>
+        <tbody id="dataBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script>
+    const INITIAL_DATA = {
+      "삼성전자": [
+        {d:"2026-11-12",o:208500,h:214000,l:206000,c:208000,v:19721557},
+        {d:"2026-11-13",o:214000,h:216000,l:205000,c:206000,v:12829515},
+        {d:"2026-11-16",o:206500,h:208000,l:195000,c:196800,v:16163286},
+        {d:"2026-11-17",o:191400,h:195900,l:190100,c:190300,v:16773338},
+        {d:"2026-11-18",o:196900,h:199950,l:188800,c:194700,v:17692254},
+        {d:"2026-11-19",o:196000,h:196900,l:189800,c:196900,v:12836690},
+        {d:"2026-11-20",o:188100,h:189300,l:181400,c:183100,v:17713847},
+        {d:"2026-11-23",o:177600,h:179600,l:171500,c:177500,v:19587800},
+        {d:"2026-11-24",o:193200,h:193700,l:187500,c:189400,v:17079045},
+        {d:"2026-11-25",o:178500,h:179900,l:170000,c:170700,v:22046619},
+        {d:"2026-11-26",o:172900,h:176700,l:170700,c:171300,v:13966982},
+        {d:"2026-11-27",o:171200,h:179900,l:169000,c:179100,v:14441255},
+        {d:"2026-11-30",o:182500,h:191700,l:181200,c:191700,v:24506445},
+        {d:"2026-12-01",o:194100,h:198700,l:189200,c:193200,v:17916945},
+        {d:"2026-12-02",o:197300,h:202500,l:193100,c:195500,v:16838236},
+        {d:"2026-12-03",o:195500,h:202000,l:194500,c:201000,v:14065306},
+        {d:"2026-12-04",o:207500,h:210500,l:188400,c:188800,v:26950339}
+      ],
+      "SK하이닉스": [
+        {d:"2026-11-12",o:1280000,h:1310000,l:1245000,c:1254000,v:4238276},
+        {d:"2026-11-13",o:1292000,h:1317000,l:1201000,c:1216000,v:3215511},
+        {d:"2026-11-16",o:1216000,h:1222000,l:1113000,c:1120000,v:4189272},
+        {d:"2026-11-17",o:1098000,h:1150000,l:1092000,c:1098000,v:3736935},
+        {d:"2026-11-18",o:1154000,h:1173000,l:1108000,c:1144000,v:3547671},
+        {d:"2026-11-19",o:1154000,h:1186000,l:1115000,c:1183000,v:2730075},
+        {d:"2026-11-20",o:1117000,h:1124000,l:1096000,c:1113000,v:3310840},
+        {d:"2026-11-23",o:1079000,h:1099000,l:1044000,c:1085000,v:3955250},
+        {d:"2026-11-24",o:1212000,h:1212000,l:1158000,c:1158000,v:3611127},
+        {d:"2026-11-25",o:1094000,h:1097000,l:1027000,c:1030000,v:3862104},
+        {d:"2026-11-26",o:1053000,h:1098000,l:1041000,c:1053000,v:3529393},
+        {d:"2026-11-27",o:1040000,h:1110000,l:1022000,c:1110000,v:3034278},
+        {d:"2026-11-30",o:1165000,h:1237000,l:1153000,c:1237000,v:7200230},
+        {d:"2026-12-01",o:1275000,h:1329000,l:1236000,c:1260000,v:5099314},
+        {d:"2026-12-02",o:1304000,h:1332000,l:1275000,c:1291000,v:3753826},
+        {d:"2026-12-03",o:1286000,h:1364000,l:1279000,c:1337000,v:3551085},
+        {d:"2026-12-04",o:1387000,h:1431000,l:1245000,c:1253000,v:5793666}
+      ],
+      "현대자동차": [
+        {d:"2026-11-12",o:272000,h:273000,l:264000,c:266500,v:658751},
+        {d:"2026-11-13",o:269000,h:279000,l:268000,c:269500,v:505173},
+        {d:"2026-11-16",o:270000,h:274000,l:264000,c:265500,v:321955},
+        {d:"2026-11-17",o:262000,h:262500,l:257500,c:259000,v:306536},
+        {d:"2026-11-18",o:260000,h:271500,l:252000,c:267000,v:442345},
+        {d:"2026-11-19",o:268500,h:271500,l:258500,c:267500,v:363033},
+        {d:"2026-11-20",o:258500,h:263000,l:252500,c:255000,v:329978},
+        {d:"2026-11-23",o:246000,h:250500,l:240500,c:247500,v:354468},
+        {d:"2026-11-24",o:252500,h:279000,l:252500,c:275000,v:717148},
+        {d:"2026-11-25",o:266000,h:274500,l:265500,c:269500,v:412722},
+        {d:"2026-11-26",o:270500,h:275500,l:258000,c:259000,v:369341},
+        {d:"2026-11-27",o:260000,h:271000,l:259500,c:269000,v:387943},
+        {d:"2026-11-30",o:273500,h:282500,l:273500,c:282000,v:731904},
+        {d:"2026-12-01",o:279500,h:283500,l:277000,c:280000,v:492724},
+        {d:"2026-12-02",o:281000,h:284000,l:269000,c:273500,v:577083},
+        {d:"2026-12-03",o:273000,h:282500,l:271500,c:280000,v:463994},
+        {d:"2026-12-04",o:292500,h:296000,l:267000,c:269500,v:879948}
+      ]
+    };
+
+    let data = JSON.parse(JSON.stringify(INITIAL_DATA));
+    let currentStock = "삼성전자";
+
+    function renderTabs() {
+      const el = document.getElementById("stockTabs");
+      el.innerHTML = Object.keys(data).map(k =>
+        `<button class="tab-btn ${k===currentStock?'active':''}" onclick="selectStock('${k}')">${k}</button>`
+      ).join("");
+    }
+
+    function selectStock(name) {
+      currentStock = name;
+      renderAll();
+      resetDates();
+    }
+
+    function calcMetrics(rows) {
+      if (!rows.length) return null;
+      const first = rows[0].c, last = rows[rows.length - 1].c;
+      const ret = (last / first - 1) * 100;
+      const maxC = Math.max(...rows.map(r => r.c));
+      const minC = Math.min(...rows.map(r => r.c));
+      const avgV = Math.round(rows.reduce((a, b) => a + b.v, 0) / rows.length);
+      const dailyRets = [];
+      for (let i = 1; i < rows.length; i++) dailyRets.push(rows[i].c / rows[i - 1].c - 1);
+      let vol = 0;
+      if (dailyRets.length > 1) {
+        const mean = dailyRets.reduce((a, b) => a + b, 0) / dailyRets.length;
+        const variance = dailyRets.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (dailyRets.length - 1);
+        vol = Math.sqrt(variance) * Math.sqrt(252) * 100;
+      }
+      return { first, last, ret, maxC, minC, avgV, vol };
+    }
+
+    function renderKPIs(rows) {
+      const m = calcMetrics(rows);
+      if (!m) return;
+      const cls = m.ret >= 0 ? "up" : "down";
+      const sign = m.ret >= 0 ? "+" : "";
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">종가 변화 (${rows[0].d} → ${rows[rows.length-1].d})</div><div class="kpi-val ${cls}">${sign}${m.ret.toFixed(2)}%</div><div style="font-size:0.85rem;color:var(--muted);margin-top:4px;">${m.first.toLocaleString()}원 → ${m.last.toLocaleString()}원</div></div>
+        <div class="kpi-card"><div class="kpi-label">기간 최고 / 최저 종가</div><div class="kpi-val" style="font-size:1.25rem;">${m.maxC.toLocaleString()}원 / ${m.minC.toLocaleString()}원</div></div>
+        <div class="kpi-card"><div class="kpi-label">평균 거래량</div><div class="kpi-val">${m.avgV.toLocaleString()}주</div></div>
+        <div class="kpi-card"><div class="kpi-label">연환산 변동성*</div><div class="kpi-val" style="color:var(--blue);">${m.vol.toFixed(1)}%</div></div>
+      `;
+    }
+
+    function renderChart(rows) {
+      document.getElementById("chartTitle").textContent = `${currentStock} 종가 및 5일 이동평균(MA5) 추이`;
+      const w = 1000, h = 270, padL = 85, padR = 25, padT = 20, padB = 35;
+      const vals = rows.map(r => r.c);
+      const ma5 = rows.map((_, i) => i < 4 ? null : rows.slice(i - 4, i + 1).reduce((a, b) => a + b.c, 0) / 5);
+      const minV = Math.min(...vals) * 0.985, maxV = Math.max(...vals) * 1.015;
+      const cw = w - padL - padR, ch = h - padT - padB;
+
+      let svg = `<svg viewBox="0 0 ${w} ${h}">`;
+      for (let i = 0; i <= 4; i++) {
+        const gy = padT + (i / 4) * ch;
+        const gv = Math.round(maxV - (i / 4) * (maxV - minV));
+        svg += `<line x1="${padL}" y1="${gy}" x2="${w - padR}" y2="${gy}" stroke="#e2e8f0" stroke-width="1"/>`;
+        svg += `<text x="${padL - 8}" y="${gy + 4}" fill="#555" font-size="11" text-anchor="end">${gv.toLocaleString()}</text>`;
+      }
+      const pts = rows.map((r, i) => ({
+        x: padL + (i / Math.max(1, rows.length - 1)) * cw,
+        y: padT + (1 - (r.c - minV) / Math.max(1, maxV - minV)) * ch,
+        d: r.d
+      }));
+      svg += `<path d="${pts.map((p,i)=>`${i===0?'M':'L'} ${p.x},${p.y}`).join(' ')}" fill="none" stroke="#38a3f1" stroke-width="3"/>`;
+      const maPts = ma5.map((v, i) => v === null ? null : {
+        x: padL + (i / Math.max(1, rows.length - 1)) * cw,
+        y: padT + (1 - (v - minV) / Math.max(1, maxV - minV)) * ch
+      }).filter(Boolean);
+      if (maPts.length > 1) {
+        svg += `<path d="${maPts.map((p,i)=>`${i===0?'M':'L'} ${p.x},${p.y}`).join(' ')}" fill="none" stroke="#f03e2f" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+      }
+      pts.forEach((p, i) => {
+        svg += `<circle cx="${p.x}" cy="${p.y}" r="4" fill="#38a3f1" stroke="#111" stroke-width="1.5"/>`;
+        if (i % 2 === 0 || i === pts.length - 1) {
+          svg += `<text x="${p.x}" y="${h - 10}" fill="#555" font-size="11" text-anchor="middle">${p.d.slice(5)}</text>`;
+        }
+      });
+      svg += `</svg>`;
+      document.getElementById("chartContainer").innerHTML = svg;
+    }
+
+    function renderTable(rows) {
+      const tbody = document.getElementById("dataBody");
+      tbody.innerHTML = rows.map((r, i) => {
+        const ret = i === 0 ? 0 : (r.c / rows[i - 1].c - 1) * 100;
+        const ma5 = i < 4 ? "-" : Math.round(rows.slice(i - 4, i + 1).reduce((a, b) => a + b.c, 0) / 5).toLocaleString();
+        const cls = ret > 0 ? "up" : (ret < 0 ? "down" : "");
+        return `<tr>
+          <td><input type="date" value="${r.d}" onchange="updateCell(${i},'d',this.value)"/></td>
+          <td><input type="number" value="${r.o}" onchange="updateCell(${i},'o',+this.value)"/></td>
+          <td><input type="number" value="${r.h}" onchange="updateCell(${i},'h',+this.value)"/></td>
+          <td><input type="number" value="${r.l}" onchange="updateCell(${i},'l',+this.value)"/></td>
+          <td><input type="number" value="${r.c}" onchange="updateCell(${i},'c',+this.value)"/></td>
+          <td><input type="number" value="${r.v}" onchange="updateCell(${i},'v',+this.value)"/></td>
+          <td class="${cls}" style="font-weight:700;">${i===0?'-':(ret>=0?'+':'')+ret.toFixed(2)+'%'}</td>
+          <td>${ma5}</td>
+          <td><button class="btn btn-red" style="padding:4px 10px;" onclick="delRow(${i})">×</button></td>
+        </tr>`;
+      }).join("");
+    }
+
+    function populateSimDates(rows) {
+      const bSel = document.getElementById("simBuyDate");
+      const sSel = document.getElementById("simSellDate");
+      const prevB = bSel.value, prevS = sSel.value;
+      const opts = rows.map((r, i) => `<option value="${i}">${r.d} (${r.c.toLocaleString()}원)</option>`).join("");
+      bSel.innerHTML = opts; sSel.innerHTML = opts;
+      bSel.value = (prevB && prevB < rows.length) ? prevB : 0;
+      sSel.value = (prevS && prevS < rows.length) ? prevS : rows.length - 1;
+      calcSim();
+    }
+
+    function resetDates() {
+      const rows = data[currentStock];
+      document.getElementById("simBuyDate").value = 0;
+      document.getElementById("simSellDate").value = rows.length - 1;
+      calcSim();
+    }
+
+    function calcSim() {
+      const rows = data[currentStock];
+      if (!rows.length) return;
+      const amt = Number(document.getElementById("simAmount").value) || 0;
+      const bi = Number(document.getElementById("simBuyDate").value) || 0;
+      const si = Number(document.getElementById("simSellDate").value) || (rows.length - 1);
+      const buyP = rows[bi].c, sellP = rows[si].c;
+      const shares = Math.floor(amt / buyP);
+      const invested = shares * buyP;
+      const finalVal = shares * sellP;
+      const profit = finalVal - invested;
+      const pct = invested > 0 ? (profit / invested) * 100 : 0;
+      const cls = profit >= 0 ? "up" : "down";
+      document.getElementById("simResult").innerHTML = `
+        <div><strong>매수 가능 주수:</strong> ${shares.toLocaleString()}주</div>
+        <div><strong>실제 투자금:</strong> ${invested.toLocaleString()}원</div>
+        <div><strong>매도 평가액:</strong> ${finalVal.toLocaleString()}원</div>
+        <div class="${cls}"><strong>예상 손익:</strong> ${profit>=0?'+':''}${profit.toLocaleString()}원 (${pct>=0?'+':''}${pct.toFixed(2)}%)</div>
+      `;
+    }
+
+    function updateCell(idx, key, val) { data[currentStock][idx][key] = val; renderAll(); }
+    function addRow() {
+      const rows = data[currentStock];
+      const last = rows[rows.length - 1] || {d:"2026-12-05",o:0,h:0,l:0,c:0,v:0};
+      rows.push({ ...last, d: "2026-12-05" });
+      renderAll();
+    }
+    function delRow(idx) {
+      if (data[currentStock].length <= 2) return alert("최소 2개 거래일은 유지해야 합니다.");
+      data[currentStock].splice(idx, 1);
+      renderAll();
+    }
+    function resetData() { data = JSON.parse(JSON.stringify(INITIAL_DATA)); renderAll(); resetDates(); }
+    function exportCSV() {
+      const rows = data[currentStock];
+      const csv = ["날짜,시가,고가,저가,종가,거래량", ...rows.map(r => `${r.d},${r.o},${r.h},${r.l},${r.c},${r.v}`)].join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${currentStock}_시세데이터.csv`;
+      a.click();
+    }
+
+    function renderAll() {
+      const rows = data[currentStock];
+      renderTabs();
+      renderKPIs(rows);
+      renderChart(rows);
+      renderTable(rows);
+      populateSimDates(rows);
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

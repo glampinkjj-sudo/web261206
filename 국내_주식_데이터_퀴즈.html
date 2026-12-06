@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>국내 주식 데이터 학습 퀴즈</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'BusanDandiGothicB', 'Malgun Gothic', sans-serif; background: #fff; color: #111; padding: 28px; max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 1.85rem; margin-bottom: 6px; }
+    .sub { color: #555; margin-bottom: 24px; }
+    .q-card { border: 2.5px solid #111; border-radius: 14px; padding: 20px; margin-bottom: 18px; background: #f8fafc; }
+    .q-title { font-size: 1.1rem; font-weight: 800; margin-bottom: 12px; }
+    .opt { display: block; padding: 10px 14px; border: 2px solid #cbd5e1; border-radius: 8px; margin-bottom: 8px; background: #fff; cursor: pointer; font-weight: 600; }
+    .opt:hover { border-color: #38a3f1; }
+    .btn { padding: 12px 24px; border: 2.5px solid #111; border-radius: 10px; background: #111; color: #fff; font-weight: 800; font-size: 1rem; cursor: pointer; }
+    .exp { margin-top: 10px; padding: 10px; border-radius: 8px; font-size: 0.9rem; display: none; }
+    .ok { background: #dcfce7; border: 1.5px solid #22c55e; }
+    .no { background: #fee2e2; border: 1.5px solid #f03e2f; }
+    #scoreBox { margin-top: 20px; padding: 18px; border: 2.5px solid #111; border-radius: 12px; font-size: 1.2rem; font-weight: 800; display: none; background: #fef9c3; }
+  </style>
+</head>
+<body>
+  <h1>🧠 국내 주식 데이터 실전 퀴즈</h1>
+  <div class="sub">2026.11.12 ~ 12.04 실제 데이터를 바탕으로 핵심 지표를 맞혀보세요!</div>
+  <div id="quiz"></div>
+  <button class="btn" onclick="grade()">채점하기</button>
+  <div id="scoreBox"></div>
+
+  <script>
+    const qs = [
+      { q: "1. 분석 기간(17거래일) 동안 유일하게 플러스(+) 가격변동률을 기록한 종목은?", opts: ["삼성전자", "SK하이닉스", "현대자동차"], ans: 2, exp: "현대자동차는 266,500원에서 269,500원으로 +1.13% 상승했습니다." },
+      { q: "2. 3개 종목 중 연환산 변동성이 95.2%로 가장 컸던 종목은?", opts: ["삼성전자", "SK하이닉스", "현대자동차"], ans: 1, exp: "SK하이닉스는 103만 원에서 133.7만 원까지 큰 폭으로 등락하며 95.2%의 변동성을 보였습니다." },
+      { q: "3. 삼성전자의 기간 내 일평균 거래량은 약 얼마인가요?", opts: ["약 48만 주", "약 402만 주", "약 1,771만 주"], ans: 2, exp: "삼성전자의 평균 거래량은 17,713,497주입니다." },
+      { q: "4. SK하이닉스의 마지막 거래일(12/04) 종가는 첫날(11/12) 대비 어떤 상태였나요?", opts: ["+10% 급등", "-0.08% 보합", "-15% 급락"], ans: 1, exp: "1,254,000원에서 1,253,000원으로 -0.08% 보합 마감했습니다." },
+      { q: "5. 본 자료의 연환산 변동성(*) 해석 시 가장 주의해야 할 점은?", opts: ["표본 기간(17일)이 짧아 장기 위험도로 해석하면 안 된다", "배당금이 두 번 반영되었다", "미래 수익률을 100% 보장한다"], ans: 0, exp: "17거래일이라는 짧은 표본 기간의 단순 연환산 참고치이므로 장기 위험도로 해석하면 안 됩니다." }
+    ];
+
+    document.getElementById("quiz").innerHTML = qs.map((item, qi) => `
+      <div class="q-card">
+        <div class="q-title">${item.q}</div>
+        ${item.opts.map((o, oi) => `<label class="opt"><input type="radio" name="q${qi}" value="${oi}"/> ${o}</label>`).join("")}
+        <div class="exp" id="exp${qi}"></div>
+      </div>
+    `).join("");
+
+    function grade() {
+      let score = 0;
+      qs.forEach((item, qi) => {
+        const sel = document.querySelector(`input[name="q${qi}"]:checked`);
+        const expEl = document.getElementById(`exp${qi}`);
+        expEl.style.display = "block";
+        if (sel && +sel.value === item.ans) {
+          score++; expEl.className = "exp ok"; expEl.textContent = "⭕ 정답! " + item.exp;
+        } else {
+          expEl.className = "exp no"; expEl.textContent = "❌ 오답! " + item.exp;
+        }
+      });
+      const sb = document.getElementById("scoreBox");
+      sb.style.display = "block";
+      sb.textContent = `총점: ${score} / ${qs.length} (${score * 20}점)`;
+    }
+  </script>
+</body>
+</html>
