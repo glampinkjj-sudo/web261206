@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>국내 주식 데이터 분석 대시보드</title>
+  <!-- SheetJS for Excel (.xlsx / .xls / .csv) parsing -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Apache ECharts for rich interactive visualizations -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <!-- Pretendard font for crisp Korean typography -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --ink: #111111;
+      --ink-muted: #555555;
+      --ink-light: #8892a0;
+      --border: #111111;
+      --border-soft: #e2e8f0;
+      --up: #f03e2f;       /* 한국 주식 상승: Coral Red */
+      --up-soft: rgba(240, 62, 47, 0.12);
+      --down: #38a3f1;     /* 한국 주식 하락: Sky Blue */
+      --down-soft: rgba(56, 163, 241, 0.12);
+      --accent-3: #10b981; /* Emerald */
+      --accent-4: #f59e0b; /* Amber */
+      --accent-5: #8b5cf6; /* Violet */
+      --radius: 14px;
+      --shadow: 4px 4px 0px #111111;
+      --shadow-sm: 2px 2px 0px #111111;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1520px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Header */
+    .header {
+      background: var(--surface);
+      border: 2.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px 26px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .header-title-area h1 {
+      font-size: 1.65rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: #fef08a;
+      color: var(--ink);
+    }
+    .header-sub {
+      color: var(--ink-muted);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    /* Upload & Actions */
+    .upload-area {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .drop-zone {
+      border: 2px dashed #94a3b8;
+      border-radius: 10px;
+      padding: 8px 14px;
+      background: var(--surface-alt);
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--up);
+      background: var(--up-soft);
+      color: var(--ink);
+    }
+    .btn {
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 9px 15px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0px #111111; }
+    .btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0px #111111; }
+    .btn-primary { background: var(--up); color: #fff; }
+    .btn-secondary { background: var(--down); color: #fff; }
+    .btn-sm { padding: 5px 11px; font-size: 0.78rem; border-radius: 8px; }
+
+    /* Filter Bar */
+    .filter-bar {
+      background: var(--surface);
+      border: 2.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px 22px;
+      display: grid;
+      grid-template-columns: 1.2fr 1.5fr 1fr auto;
+      gap: 16px;
+      align-items: end;
+    }
+    @media (max-width: 1100px) {
+      .filter-bar { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 680px) {
+      .filter-bar { grid-template-columns: 1fr; }
+    }
+    .filter-group label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .input-box {
+      width: 100%;
+      padding: 9px 12px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      background: var(--surface-alt);
+      color: var(--ink);
+      outline: none;
+    }
+    .input-box:focus {
+      background: #fff;
+      border-color: var(--down);
+    }
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .stock-pill {
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .stock-pill .code {
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+    .stock-pill.active {
+      background: var(--ink);
+      color: #fff;
+    }
+    .stock-pill.active .code { color: #cbd5e1; }
+    .date-inputs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .date-inputs input {
+      padding: 8px 10px;
+      font-size: 0.84rem;
+    }
+
+    /* Active Filter Status Banner */
+    .filter-status {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: #eef6ff;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 1280px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .kpi-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+    .kpi-value {
+      font-size: 1.4rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .kpi-sub {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+    .text-up { color: var(--up); }
+    .text-down { color: var(--down); }
+
+    /* Chart Grid */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 2.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .col-12 { grid-column: span 12; }
+    .col-8 { grid-column: span 8; }
+    .col-6 { grid-column: span 6; }
+    .col-4 { grid-column: span 4; }
+    @media (max-width: 1100px) {
+      .col-8, .col-6, .col-4 { grid-column: span 12; }
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1.5px solid var(--border-soft);
+      padding-bottom: 10px;
+    }
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-desc {
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+    .chart-box {
+      width: 100%;
+      height: 360px;
+    }
+    .chart-box-tall {
+      width: 100%;
+      height: 440px;
+    }
+    .chart-box-sm {
+      width: 100%;
+      height: 310px;
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 420px;
+      border: 1.5px solid var(--border-soft);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      text-align: right;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-soft);
+      white-space: nowrap;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 800;
+      color: var(--ink);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      cursor: pointer;
+      user-select: none;
+    }
+    th:hover { background: #e2e8f0; }
+    th:first-child, td:first-child,
+    th:nth-child(2), td:nth-child(2),
+    th:nth-child(3), td:nth-child(3) {
+      text-align: left;
+    }
+    tr:hover td { background: #f8fafc; }
+
+    .tag-up {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--up-soft);
+      color: var(--up);
+      font-weight: 700;
+    }
+    .tag-down {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--down-soft);
+      color: var(--down);
+      font-weight: 700;
+    }
+    .tag-flat {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #e2e8f0;
+      color: var(--ink-muted);
+      font-weight: 700;
+    }
+
+    select.mini-select {
+      padding: 5px 10px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: var(--surface-alt);
+    }
+
+    .footer {
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      padding: 10px 0 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-title-area">
+        <h1>
+          📊 국내 주식 데이터 분석 대시보드
+          <span class="badge" id="dataSourceBadge">기본 내장: 국내_주식_데이터_분석_20261204.xlsx</span>
+        </h1>
+        <p class="header-sub" id="periodSubtitle">분석 기간: 2026-11-12 ~ 2026-12-04 (총 17거래일 · 3개 종목)</p>
+      </div>
+      <div class="upload-area">
+        <a href="./index.html" class="btn" style="text-decoration:none;">🏠 메인(index)</a>
+        <label class="drop-zone" id="dropZone" for="excelFileInput">
+          <span>📁 엑셀(.xlsx / .xls / .csv) 파일 선택 또는 드래그</span>
+          <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" style="display:none;" />
+        </label>
+        <button class="btn btn-secondary" id="resetDefaultBtn" type="button">🔄 기본 데이터 복원</button>
+        <button class="btn btn-primary" id="exportCsvBtn" type="button">⬇️ 필터 결과 CSV 저장</button>
+      </div>
+    </header>
+
+    <!-- Filter Bar -->
+    <section class="filter-bar" aria-label="종목 및 기간 필터">
+      <div class="filter-group">
+        <label for="searchInput">🔍 종목명 / 종목코드 검색 필터</label>
+        <input
+          type="text"
+          id="searchInput"
+          class="input-box"
+          placeholder="예: 삼성전자, 005930, SK, 000660..."
+        />
+      </div>
+
+      <div class="filter-group">
+        <label>🏷️ 종목 선택 (클릭하여 토글 / 복수 선택 가능)</label>
+        <div class="pill-group" id="stockPills"></div>
+      </div>
+
+      <div class="filter-group">
+        <label>📅 거래일 기간 필터</label>
+        <div class="date-inputs">
+          <input type="date" id="startDateInput" class="input-box" />
+          <span>~</span>
+          <input type="date" id="endDateInput" class="input-box" />
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <button class="btn" id="clearFilterBtn" type="button">필터 초기화</button>
+      </div>
+    </section>
+
+    <!-- Filter Status -->
+    <div class="filter-status" id="filterStatus">
+      <span id="filterStatusText">현재 표시 중: 전체 종목 (3개) · 51건</span>
+      <span style="color:var(--ink-muted);">💡 한국 증시 기준 색상 적용: <strong class="text-up">상승/양봉(빨강)</strong> · <strong class="text-down">하락/음봉(파랑)</strong></span>
+    </div>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <!-- Visualizations Grid -->
+    <section class="chart-grid">
+      <!-- 1. Normalized Return Comparison -->
+      <div class="card col-8">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📈 누적 수익률 추이 비교 (기준일 = 0%)</div>
+            <div class="card-desc">필터된 종목들의 기준일 대비 누적 수익률(%) 변화를 동일 선상에서 비교합니다.</div>
+          </div>
+        </div>
+        <div id="chartNormReturn" class="chart-box"></div>
+      </div>
+
+      <!-- 2. Risk-Return Scatter -->
+      <div class="card col-4">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🎯 위험-수익률 포지셔닝</div>
+            <div class="card-desc">X축: 연환산 변동성(%) · Y축: 기간 수익률(%) · 크기: 평균 거래대금</div>
+          </div>
+        </div>
+        <div id="chartRiskReturn" class="chart-box"></div>
+      </div>
+
+      <!-- 3. Candlestick + MA + Volume -->
+      <div class="card col-12">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🕯️ 일별 캔들스틱(OHLC) · 이동평균선(MA5/MA10) · 거래량</div>
+            <div class="card-desc">종목 필터가 1개일 때 자동 연동되며, 다중 선택 시 우측 드롭다운으로 상세 종목을 전환할 수 있습니다.</div>
+          </div>
+          <div>
+            <select id="candleStockSelect" class="mini-select" aria-label="캔들차트 대상 종목"></select>
+          </div>
+        </div>
+        <div id="chartCandlestick" class="chart-box-tall"></div>
+      </div>
+
+      <!-- 4. Close Price Comparison -->
+      <div class="card col-6">
+        <div class="card-header">
+          <div>
+            <div class="card-title">💹 종목별 종가 추이 (원)</div>
+            <div class="card-desc">필터된 종목들의 일별 종가 흐름 (가격대 차이가 큰 경우 로그/정규화 차트와 함께 비교)</div>
+          </div>
+          <label style="font-size:0.8rem; font-weight:700; display:flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="checkbox" id="logScaleToggle" /> 로그 스케일
+          </label>
+        </div>
+        <div id="chartClosePrice" class="chart-box"></div>
+      </div>
+
+      <!-- 5. Daily Return % Bar Chart -->
+      <div class="card col-6">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📊 일별 등락률(%) 추이</div>
+            <div class="card-desc">전일 종가 대비 일별 등락률(%) 비교</div>
+          </div>
+        </div>
+        <div id="chartDailyReturn" class="chart-box"></div>
+      </div>
+
+      <!-- 6. Volume & Estimated Trading Value -->
+      <div class="card col-6">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📦 일별 거래량 & 추정 거래대금</div>
+            <div class="card-desc">거래량(주) 또는 추정 거래대금(종가×거래량, 억원) 비교</div>
+          </div>
+          <div>
+            <select id="volumeModeSelect" class="mini-select" aria-label="거래량 표시 기준">
+              <option value="value">추정 거래대금 (억원)</option>
+              <option value="volume">거래량 (만 주)</option>
+            </select>
+          </div>
+        </div>
+        <div id="chartVolume" class="chart-box"></div>
+      </div>
+
+      <!-- 7. Intraday Volatility Range -->
+      <div class="card col-6">
+        <div class="card-header">
+          <div>
+            <div class="card-title">⚡ 일중 변동폭 ((고가-저가)/저가 %)</div>
+            <div class="card-desc">장중 고점과 저점 간의 변동성 크기를 일자별로 비교합니다.</div>
+          </div>
+        </div>
+        <div id="chartIntradayRange" class="chart-box"></div>
+      </div>
+
+      <!-- 8. Radar Chart -->
+      <div class="card col-4">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🕸️ 종목별 다차원 성과 레이더</div>
+            <div class="card-desc">수익률 · 안정성 · 거래대금 · 일중강도 · 상승일비율 (0~100 점수화)</div>
+          </div>
+        </div>
+        <div id="chartRadar" class="chart-box-sm"></div>
+      </div>
+
+      <!-- 9. Correlation Heatmap -->
+      <div class="card col-4">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🔥 일별 등락률 상관관계 히트맵</div>
+            <div class="card-desc">종목 간 일별 수익률 피어슨 상관계수 (-1.0 ~ +1.0)</div>
+          </div>
+        </div>
+        <div id="chartCorrelation" class="chart-box-sm"></div>
+      </div>
+
+      <!-- 10. Weekday Pattern -->
+      <div class="card col-4">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📆 요일별 평균 등락률(%)</div>
+            <div class="card-desc">월~금 요일별 평균 수익률 패턴 분석</div>
+          </div>
+        </div>
+        <div id="chartWeekday" class="chart-box-sm"></div>
+      </div>
+
+      <!-- 11. Summary Comparison Table -->
+      <div class="card col-12">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📋 종목별 핵심 성과 요약표 (필터 결과)</div>
+            <div class="card-desc">종목명·종목코드 필터 및 날짜 범위에 따라 실시간 재계산됩니다.</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="summaryTable">
+            <thead>
+              <tr>
+                <th>종목명</th>
+                <th>종목코드</th>
+                <th>시작 종가</th>
+                <th>최근 종가</th>
+                <th>기간 변동률</th>
+                <th>기간 최고가</th>
+                <th>기간 최저가</th>
+                <th>평균 거래량</th>
+                <th>평균 거래대금</th>
+                <th>연환산 변동성</th>
+                <th>상승일 비율</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 12. Detailed Daily Data Table -->
+      <div class="card col-12">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📑 일별 상세 시세 데이터 (필터 결과)</div>
+            <div class="card-desc">헤더를 클릭하면 오름차순/내림차순 정렬됩니다.</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="detailTable">
+            <thead>
+              <tr>
+                <th data-sort="name">종목명 ⇅</th>
+                <th data-sort="code">종목코드 ⇅</th>
+                <th data-sort="date">날짜 ⇅</th>
+                <th data-sort="open">시가 ⇅</th>
+                <th data-sort="high">고가 ⇅</th>
+                <th data-sort="low">저가 ⇅</th>
+                <th data-sort="close">종가 ⇅</th>
+                <th data-sort="dailyReturn">일별 등락률 ⇅</th>
+                <th data-sort="intraday">일중 변동폭 ⇅</th>
+                <th data-sort="volume">거래량 ⇅</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      국내 주식 데이터 분석 대시보드 · SheetJS + Apache ECharts 기반 · 엑셀(.xlsx) 다중 시트 및 단일 테이블 자동 인식 지원
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Default Embedded Dataset (from 국내_주식_데이터_분석_20261204.xlsx)
+    // =========================================================================
+    const DEFAULT_RAW_ROWS = [
+      ["삼성전자","005930","2026-11-12",208500,214000,206000,208000,19721557],
+      ["삼성전자","005930","2026-11-13",214000,216000,205000,206000,12829515],
+      ["삼성전자","005930","2026-11-16",206500,208000,195000,196800,16163286],
+      ["삼성전자","005930","2026-11-17",191400,195900,190100,190300,16773338],
+      ["삼성전자","005930","2026-11-18",196900,199950,188800,194700,17692254],
+      ["삼성전자","005930","2026-11-19",196000,196900,189800,196900,12836690],
+      ["삼성전자","005930","2026-11-20",188100,189300,181400,183100,17713847],
+      ["삼성전자","005930","2026-11-23",177600,179600,171500,177500,19587800],
+      ["삼성전자","005930","2026-11-24",193200,193700,187500,189400,17079045],
+      ["삼성전자","005930","2026-11-25",178500,179900,170000,170700,22046619],
+      ["삼성전자","005930","2026-11-26",172900,176700,170700,171300,13966982],
+      ["삼성전자","005930","2026-11-27",171200,179900,169000,179100,14441255],
+      ["삼성전자","005930","2026-11-30",182500,191700,181200,191700,24506445],
+      ["삼성전자","005930","2026-12-01",194100,198700,189200,193200,17916945],
+      ["삼성전자","005930","2026-12-02",197300,202500,193100,195500,16838236],
+      ["삼성전자","005930","2026-12-03",195500,202000,194500,201000,14065306],
+      ["삼성전자","005930","2026-12-04",207500,210500,188400,188800,26950339],
+      ["SK하이닉스","000660","2026-11-12",1280000,1310000,1245000,1254000,4238276],
+      ["SK하이닉스","000660","2026-11-13",1292000,1317000,1201000,1216000,3215511],
+      ["SK하이닉스","000660","2026-11-16",1216000,1222000,1113000,1120000,4189272],
+      ["SK하이닉스","000660","2026-11-17",1098000,1150000,1092000,1098000,3736935],
+      ["SK하이닉스","000660","2026-11-18",1154000,1173000,1108000,1144000,3547671],
+      ["SK하이닉스","000660","2026-11-19",1154000,1186000,1115000,1183000,2730075],
+      ["SK하이닉스","000660","2026-11-20",1117000,1124000,1096000,1113000,3310840],
+      ["SK하이닉스","000660","2026-11-23",1079000,1099000,1044000,1085000,3955250],
+      ["SK하이닉스","000660","2026-11-24",1212000,1212000,1158000,1158000,3611127],
+      ["SK하이닉스","000660","2026-11-25",1094000,1097000,1027000,1030000,3862104],
+      ["SK하이닉스","000660","2026-11-26",1053000,1098000,1041000,1053000,3529393],
+      ["SK하이닉스","000660","2026-11-27",1040000,1110000,1022000,1110000,3034278],
+      ["SK하이닉스","000660","2026-11-30",1165000,1237000,1153000,1237000,7200230],
+      ["SK하이닉스","000660","2026-12-01",1275000,1329000,1236000,1260000,5099314],
+      ["SK하이닉스","000660","2026-12-02",1304000,1332000,1275000,1291000,3753826],
+      ["SK하이닉스","000660","2026-12-03",1286000,1364000,1279000,1337000,3551085],
+      ["SK하이닉스","000660","2026-12-04",1387000,1431000,1245000,1253000,5793666],
+      ["현대자동차","005380","2026-11-12",272000,273000,264000,266500,658751],
+      ["현대자동차","005380","2026-11-13",269000,279000,268000,269500,505173],
+      ["현대자동차","005380","2026-11-16",270000,274000,264000,265500,321955],
+      ["현대자동차","005380","2026-11-17",262000,262500,257500,259000,306536],
+      ["현대자동차","005380","2026-11-18",260000,271500,252000,267000,442345],
+      ["현대자동차","005380","2026-11-19",268500,271500,258500,267500,363033],
+      ["현대자동차","005380","2026-11-20",258500,263000,252500,255000,329978],
+      ["현대자동차","005380","2026-11-23",246000,250500,240500,247500,354468],
+      ["현대자동차","005380","2026-11-24",252500,279000,252500,275000,717148],
+      ["현대자동차","005380","2026-11-25",266000,274500,265500,269500,412722],
+      ["현대자동차","005380","2026-11-26",270500,275500,258000,259000,369341],
+      ["현대자동차","005380","2026-11-27",260000,271000,259500,269000,387943],
+      ["현대자동차","005380","2026-11-30",273500,282500,273500,282000,731904],
+      ["현대자동차","005380","2026-12-01",279500,283500,277000,280000,492724],
+      ["현대자동차","005380","2026-12-02",281000,284000,269000,273500,577083],
+      ["현대자동차","005380","2026-12-03",273000,282500,271500,280000,463994],
+      ["현대자동차","005380","2026-12-04",292500,296000,267000,269500,879948]
+    ];
+
+    const PALETTE = ['#f03e2f', '#38a3f1', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#6366f1'];
+
+    // =========================================================================
+    // 2. Application State & Chart Instances
+    // =========================================================================
+    const state = {
+      allData: [],        // { name, code, date, open, high, low, close, volume }
+      stocks: [],         // [{ name, code, color }]
+      selectedCodes: new Set(), // empty = all
+      searchQuery: '',
+      startDate: '',
+      endDate: '',
+      candleCode: '',
+      logScale: false,
+      volumeMode: 'value',
+      sortKey: 'date',
+      sortAsc: true
+    };
+
+    const charts = {};
+    const chartIds = [
+      'chartNormReturn', 'chartRiskReturn', 'chartCandlestick',
+      'chartClosePrice', 'chartDailyReturn', 'chartVolume',
+      'chartIntradayRange', 'chartRadar', 'chartCorrelation', 'chartWeekday'
+    ];
+
+    function initCharts() {
+      chartIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) charts[id] = echarts.init(el);
+      });
+      window.addEventListener('resize', () => {
+        Object.values(charts).forEach(c => c && c.resize());
+      });
+    }
+
+    // =========================================================================
+    // 3. Excel / CSV Parsing Logic (Supports multi-sheet & flat-table formats)
+    // =========================================================================
+    function normalizeDate(val) {
+      if (val == null) return '';
+      if (typeof val === 'number') {
+        // Excel serial date
+        const d = XLSX.SSF.parse_date_code(val);
+        if (d) {
+          const mm = String(d.m).padStart(2, '0');
+          const dd = String(d.d).padStart(2, '0');
+          return `${d.y}-${mm}-${dd}`;
+        }
+      }
+      const s = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      if (/^\d{4}[./]\d{1,2}[./]\d{1,2}$/.test(s)) {
+        const parts = s.split(/[./]/);
+        return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      }
+      return '';
+    }
+
+    function toNum(v) {
+      if (typeof v === 'number') return isFinite(v) ? v : NaN;
+      if (v == null) return NaN;
+      const cleaned = String(v).replace(/,/g, '').trim();
+      const n = Number(cleaned);
+      return isFinite(n) ? n : NaN;
+    }
+
+    function parseWorkbook(wb) {
+      const records = [];
+      const codeMap = new Map(); // name -> code from 요약_비교 if present
+
+      // 1) Check if there is a summary sheet mapping 종목명 -> 종목코드
+      wb.SheetNames.forEach(sheetName => {
+        const ws = wb.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        for (let r = 0; r < rows.length; r++) {
+          const row = rows[r].map(c => String(c).trim());
+          const nameIdx = row.findIndex(c => c === '종목명');
+          const codeIdx = row.findIndex(c => c === '종목코드');
+          if (nameIdx !== -1 && codeIdx !== -1) {
+            // Check if this is a full flat OHLCV table
+            const dateIdx = row.findIndex(c => c === '날짜' || c === '일자');
+            const openIdx = row.findIndex(c => c === '시가');
+            const highIdx = row.findIndex(c => c === '고가');
+            const lowIdx = row.findIndex(c => c === '저가');
+            const closeIdx = row.findIndex(c => c === '종가');
+            const volIdx = row.findIndex(c => c === '거래량');
+
+            if (dateIdx !== -1 && closeIdx !== -1) {
+              // Flat table format
+              for (let i = r + 1; i < rows.length; i++) {
+                const dr = rows[i];
+                const name = String(dr[nameIdx] || '').trim();
+                const code = String(dr[codeIdx] || '').trim().padStart(6, '0');
+                const date = normalizeDate(dr[dateIdx]);
+                const close = toNum(dr[closeIdx]);
+                if (!name || !date || isNaN(close)) continue;
+                records.push({
+                  name,
+                  code: code === '000000' ? '' : code,
+                  date,
+                  open: openIdx !== -1 && !isNaN(toNum(dr[openIdx])) ? toNum(dr[openIdx]) : close,
+                  high: highIdx !== -1 && !isNaN(toNum(dr[highIdx])) ? toNum(dr[highIdx]) : close,
+                  low: lowIdx !== -1 && !isNaN(toNum(dr[lowIdx])) ? toNum(dr[lowIdx]) : close,
+                  close,
+                  volume: volIdx !== -1 && !isNaN(toNum(dr[volIdx])) ? toNum(dr[volIdx]) : 0
+                });
+              }
+              return;
+            } else {
+              // Summary mapping table
+              for (let i = r + 1; i < rows.length; i++) {
+                const nm = String(rows[i][nameIdx] || '').trim();
+                const cd = String(rows[i][codeIdx] || '').trim();
+                if (nm && cd) codeMap.set(nm, cd.padStart(6, '0'));
+              }
+            }
+          }
+        }
+      });
+
+      if (records.length > 0) return records;
+
+      // 2) Multi-sheet format (e.g. 삼성전자, SK하이닉스, 현대자동차 sheets)
+      wb.SheetNames.forEach(sheetName => {
+        const ws = wb.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if (!rows.length) return;
+
+        // Try to extract stock name and code from top rows like "삼성전자 (005930) - ..."
+        let stockName = sheetName.trim();
+        let stockCode = codeMap.get(stockName) || '';
+        for (let r = 0; r < Math.min(5, rows.length); r++) {
+          const line = rows[r].join(' ');
+          const m = line.match(/([가-힣A-Za-z0-9\s]+?)\s*\((\d{5,6})\)/);
+          if (m) {
+            stockName = m[1].trim();
+            stockCode = m[2].padStart(6, '0');
+            break;
+          }
+        }
+
+        // Find OHLCV header row
+        for (let r = 0; r < rows.length; r++) {
+          const row = rows[r].map(c => String(c).trim());
+          const dateIdx = row.findIndex(c => c === '날짜' || c === '일자');
+          const closeIdx = row.findIndex(c => c === '종가');
+          if (dateIdx !== -1 && closeIdx !== -1) {
+            const openIdx = row.findIndex(c => c === '시가');
+            const highIdx = row.findIndex(c => c === '고가');
+            const lowIdx = row.findIndex(c => c === '저가');
+            const volIdx = row.findIndex(c => c === '거래량');
+
+            for (let i = r + 1; i < rows.length; i++) {
+              const dr = rows[i];
+              const date = normalizeDate(dr[dateIdx]);
+              const close = toNum(dr[closeIdx]);
+              if (!date || isNaN(close)) continue;
+              records.push({
+                name: stockName,
+                code: stockCode || stockName,
+                date,
+                open: openIdx !== -1 && !isNaN(toNum(dr[openIdx])) ? toNum(dr[openIdx]) : close,
+                high: highIdx !== -1 && !isNaN(toNum(dr[highIdx])) ? toNum(dr[highIdx]) : close,
+                low: lowIdx !== -1 && !isNaN(toNum(dr[lowIdx])) ? toNum(dr[lowIdx]) : close,
+                close,
+                volume: volIdx !== -1 && !isNaN(toNum(dr[volIdx])) ? toNum(dr[volIdx]) : 0
+              });
+            }
+            break;
+          }
+        }
+      });
+
+      return records;
+    }
+
+    function loadDataset(rawRecords, sourceLabel) {
+      // Deduplicate & sort by name, date
+      const cleaned = rawRecords
+        .filter(r => r.name && r.date && !isNaN(r.close))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+
+      if (!cleaned.length) {
+        alert('유효한 주식 시세 데이터를 찾지 못했습니다. (날짜, 시가, 고가, 저가, 종가, 거래량 열 확인 필요)');
+        return;
+      }
+
+      state.allData = cleaned;
+
+      // Build unique stock list
+      const stockMap = new Map();
+      cleaned.forEach(r => {
+        if (!stockMap.has(r.code + '|' + r.name)) {
+          stockMap.set(r.code + '|' + r.name, { name: r.name, code: r.code });
+        }
+      });
+      state.stocks = Array.from(stockMap.values()).map((s, idx) => ({
+        ...s,
+        color: PALETTE[idx % PALETTE.length]
+      }));
+
+      // Date bounds
+      const allDates = Array.from(new Set(cleaned.map(r => r.date))).sort();
+      state.startDate = allDates[0];
+      state.endDate = allDates[allDates.length - 1];
+      state.selectedCodes.clear();
+      state.searchQuery = '';
+      state.candleCode = state.stocks[0]?.code || '';
+
+      document.getElementById('searchInput').value = '';
+      document.getElementById('startDateInput').value = state.startDate;
+      document.getElementById('startDateInput').min = allDates[0];
+      document.getElementById('startDateInput').max = allDates[allDates.length - 1];
+      document.getElementById('endDateInput').value = state.endDate;
+      document.getElementById('endDateInput').min = allDates[0];
+      document.getElementById('endDateInput').max = allDates[allDates.length - 1];
+
+      document.getElementById('dataSourceBadge').textContent = sourceLabel;
+      document.getElementById('periodSubtitle').textContent =
+        `전체 기간: ${allDates[0]} ~ ${allDates[allDates.length - 1]} (총 ${allDates.length}거래일 · ${state.stocks.length}개 종목)`;
+
+      renderStockPills();
+      updateDashboard();
+    }
+
+    // =========================================================================
+    // 4. Filtering & Analytics Calculations
+    // =========================================================================
+    function getFilteredStocks() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.stocks.filter(s => {
+        const matchesQuery = !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q);
+        const matchesPill = state.selectedCodes.size === 0 || state.selectedCodes.has(s.code);
+        return matchesQuery && matchesPill;
+      });
+    }
+
+    function getFilteredRows() {
+      const activeStocks = getFilteredStocks();
+      const activeCodeSet = new Set(activeStocks.map(s => s.code));
+      return state.allData.filter(r =>
+        activeCodeSet.has(r.code) &&
+        (!state.startDate || r.date >= state.startDate) &&
+        (!state.endDate || r.date <= state.endDate)
+      );
+    }
+
+    function computeStockMetrics(stockRows) {
+      if (!stockRows.length) return null;
+      const sorted = [...stockRows].sort((a, b) => a.date.localeCompare(b.date));
+      const firstClose = sorted[0].close;
+      const lastClose = sorted[sorted.length - 1].close;
+      const totalReturn = ((lastClose - firstClose) / firstClose) * 100;
+
+      const highs = sorted.map(r => r.high);
+      const lows = sorted.map(r => r.low);
+      const maxHigh = Math.max(...highs);
+      const minLow = Math.min(...lows);
+      const avgVolume = sorted.reduce((acc, r) => acc + r.volume, 0) / sorted.length;
+      const avgValue = sorted.reduce((acc, r) => acc + r.close * r.volume, 0) / sorted.length;
+
+      const dailyReturns = [];
+      let upDays = 0;
+      const enriched = sorted.map((r, i) => {
+        const dr = i === 0 ? 0 : ((r.close - sorted[i - 1].close) / sorted[i - 1].close) * 100;
+        if (i > 0) {
+          dailyReturns.push(dr);
+          if (dr > 0) upDays++;
+        }
+        const intraday = ((r.high - r.low) / r.low) * 100;
+        return { ...r, dailyReturn: dr, intraday };
+      });
+
+      // Sample standard deviation of daily returns * sqrt(252)
+      let annVol = 0;
+      if (dailyReturns.length > 1) {
+        const mean = dailyReturns.reduce((a, b) => a + b, 0) / dailyReturns.length;
+        const variance = dailyReturns.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (dailyReturns.length - 1);
+        annVol = Math.sqrt(variance) * Math.sqrt(252);
+      }
+      const upRatio = dailyReturns.length ? (upDays / dailyReturns.length) * 100 : 0;
+      const avgIntraday = enriched.reduce((a, b) => a + b.intraday, 0) / enriched.length;
+
+      return {
+        name: sorted[0].name,
+        code: sorted[0].code,
+        firstClose,
+        lastClose,
+        totalReturn,
+        maxHigh,
+        minLow,
+        avgVolume,
+        avgValue,
+        annVol,
+        upRatio,
+        avgIntraday,
+        rows: enriched
+      };
+    }
+
+    function fmtNum(n) { return Math.round(n).toLocaleString('ko-KR'); }
+    function fmtPct(n) { return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`; }
+
+    // =========================================================================
+    // 5. Render UI Controls & KPIs
+    // =========================================================================
+    function renderStockPills() {
+      const container = document.getElementById('stockPills');
+      container.innerHTML = '';
+
+      const allPill = document.createElement('button');
+      allPill.type = 'button';
+      allPill.className = `stock-pill ${state.selectedCodes.size === 0 ? 'active' : ''}`;
+      allPill.textContent = '전체 종목';
+      allPill.onclick = () => {
+        state.selectedCodes.clear();
+        renderStockPills();
+        updateDashboard();
+      };
+      container.appendChild(allPill);
+
+      state.stocks.forEach(s => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `stock-pill ${state.selectedCodes.has(s.code) ? 'active' : ''}`;
+        btn.innerHTML = `<span style="width:9px;height:9px;border-radius:50%;background:${s.color};display:inline-block;"></span>${s.name} <span class="code">${s.code}</span>`;
+        btn.onclick = () => {
+          if (state.selectedCodes.has(s.code)) {
+            state.selectedCodes.delete(s.code);
+          } else {
+            state.selectedCodes.add(s.code);
+          }
+          renderStockPills();
+          updateDashboard();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function renderKPIs(metricsList, filteredRows) {
+      const kpiGrid = document.getElementById('kpiGrid');
+      if (!metricsList.length) {
+        kpiGrid.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;text-align:center;padding:24px;">조건에 맞는 종목이 없습니다. 검색어 또는 필터를 조정해 주세요.</div>`;
+        return;
+      }
+
+      const avgRet = metricsList.reduce((a, m) => a + m.totalReturn, 0) / metricsList.length;
+      const best = [...metricsList].sort((a, b) => b.totalReturn - a.totalReturn)[0];
+      const topVol = [...metricsList].sort((a, b) => b.avgValue - a.avgValue)[0];
+      const avgAnnVol = metricsList.reduce((a, m) => a + m.annVol, 0) / metricsList.length;
+      const maxIntraday = Math.max(...filteredRows.map(r => ((r.high - r.low) / r.low) * 100));
+      const totalTrades = filteredRows.reduce((a, r) => a + r.volume, 0);
+
+      const cards = [
+        {
+          label: '필터된 종목 수',
+          value: `${metricsList.length}개`,
+          sub: `총 ${filteredRows.length}건의 일별 데이터`,
+          cls: ''
+        },
+        {
+          label: '평균 기간 수익률',
+          value: fmtPct(avgRet),
+          sub: `${state.startDate} ~ ${state.endDate}`,
+          cls: avgRet >= 0 ? 'text-up' : 'text-down'
+        },
+        {
+          label: '최고 수익 종목',
+          value: `${best.name}`,
+          sub: `${best.code} · ${fmtPct(best.totalReturn)}`,
+          cls: best.totalReturn >= 0 ? 'text-up' : 'text-down'
+        },
+        {
+          label: '평균 거래대금 1위',
+          value: `${topVol.name}`,
+          sub: `일평균 ${fmtNum(topVol.avgValue / 1e8)}억원`,
+          cls: ''
+        },
+        {
+          label: '평균 연환산 변동성',
+          value: `${avgAnnVol.toFixed(1)}%`,
+          sub: `최대 일중변동폭 ${maxIntraday.toFixed(2)}%`,
+          cls: ''
+        },
+        {
+          label: '누적 총 거래량',
+          value: `${(totalTrades / 1e6).toFixed(1)}M주`,
+          sub: `${fmtNum(totalTrades)}주`,
+          cls: ''
+        }
+      ];
+
+      kpiGrid.innerHTML = cards.map(c => `
+        <div class="kpi-card">
+          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-value ${c.cls}">${c.value}</div>
+          <div class="kpi-sub">${c.sub}</div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 6. Render All ECharts Visualizations
+    // =========================================================================
+    function updateDashboard() {
+      const activeStocks = getFilteredStocks();
+      const filteredRows = getFilteredRows();
+
+      const metricsList = activeStocks
+        .map(s => {
+          const sRows = filteredRows.filter(r => r.code === s.code);
+          const m = computeStockMetrics(sRows);
+          return m ? { ...m, color: s.color } : null;
+        })
+        .filter(Boolean);
+
+      // Update status bar
+      const namesLabel = metricsList.length
+        ? metricsList.map(m => `${m.name}(${m.code})`).join(', ')
+        : '없음';
+      document.getElementById('filterStatusText').textContent =
+        `현재 필터 결과: ${namesLabel} · 총 ${filteredRows.length}건`;
+
+      renderKPIs(metricsList, filteredRows);
+
+      // Update Candlestick dropdown
+      const candleSelect = document.getElementById('candleStockSelect');
+      candleSelect.innerHTML = metricsList.map(m =>
+        `<option value="${m.code}">${m.name} (${m.code})</option>`
+      ).join('');
+      if (metricsList.length) {
+        if (!metricsList.some(m => m.code === state.candleCode)) {
+          state.candleCode = metricsList[0].code;
+        }
+        candleSelect.value = state.candleCode;
+      }
+
+      if (!metricsList.length) {
+        Object.values(charts).forEach(c => c.clear());
+        renderSummaryTable([]);
+        renderDetailTable([]);
+        return;
+      }
+
+      const dates = Array.from(new Set(filteredRows.map(r => r.date))).sort();
+
+      renderNormReturnChart(metricsList, dates);
+      renderRiskReturnChart(metricsList);
+      renderCandlestickChart(metricsList);
+      renderClosePriceChart(metricsList, dates);
+      renderDailyReturnChart(metricsList, dates);
+      renderVolumeChart(metricsList, dates);
+      renderIntradayRangeChart(metricsList, dates);
+      renderRadarChart(metricsList);
+      renderCorrelationChart(metricsList, dates);
+      renderWeekdayChart(metricsList);
+      renderSummaryTable(metricsList);
+      renderDetailTable(metricsList);
+    }
+
+    // Chart 1: Normalized Return (%)
+    function renderNormReturnChart(metricsList, dates) {
+      const series = metricsList.map(m => {
+        const map = new Map(m.rows.map(r => [r.date, ((r.close - m.firstClose) / m.firstClose) * 100]));
+        return {
+          name: `${m.name} (${m.code})`,
+          type: 'line',
+          smooth: 0.2,
+          symbolSize: 6,
+          lineStyle: { width: 3 },
+          itemStyle: { color: m.color },
+          areaStyle: metricsList.length === 1 ? { opacity: 0.12, color: m.color } : undefined,
+          data: dates.map(d => map.has(d) ? Number(map.get(d).toFixed(2)) : null)
+        };
+      });
+
+      charts.chartNormReturn.setOption({
+        tooltip: { trigger: 'axis', valueFormatter: v => v != null ? `${v >= 0 ? '+' : ''}${v}%` : '-' },
+        legend: { top: 0 },
+        grid: { left: 50, right: 20, top: 40, bottom: 55 },
+        xAxis: { type: 'category', data: dates, boundaryGap: false },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 8 }],
+        series
+      }, true);
+    }
+
+    // Chart 2: Risk-Return Scatter
+    function renderRiskReturnChart(metricsList) {
+      const maxVal = Math.max(...metricsList.map(m => m.avgValue), 1);
+      const data = metricsList.map(m => ({
+        name: m.name,
+        value: [
+          Number(m.annVol.toFixed(2)),
+          Number(m.totalReturn.toFixed(2)),
+          Math.round(m.avgValue / 1e8),
+          m.code
+        ],
+        symbolSize: 20 + (m.avgValue / maxVal) * 32,
+        itemStyle: { color: m.color, borderColor: '#111', borderWidth: 1.5, opacity: 0.88 }
+      }));
+
+      charts.chartRiskReturn.setOption({
+        tooltip: {
+          trigger: 'item',
+          formatter: p => {
+            const [vol, ret, val, code] = p.data.value;
+            return `<strong>${p.data.name} (${code})</strong><br/>연환산 변동성: ${vol}%<br/>기간 수익률: ${ret >= 0 ? '+' : ''}${ret}%<br/>일평균 거래대금: ${fmtNum(val)}억원`;
+          }
+        },
+        grid: { left: 50, right: 25, top: 30, bottom: 45 },
+        xAxis: { name: '변동성(%)', nameLocation: 'middle', nameGap: 25, type: 'value', scale: true },
+        yAxis: { name: '수익률(%)', type: 'value', scale: true, axisLabel: { formatter: '{value}%' } },
+        series: [{
+          type: 'scatter',
+          label: { show: true, position: 'top', formatter: p => p.data.name, fontWeight: 700, color: '#111' },
+          data,
+          markLine: {
+            silent: true,
+            lineStyle: { type: 'dashed', color: '#94a3b8' },
+            data: [{ yAxis: 0 }]
+          }
+        }]
+      }, true);
+    }
+
+    // Chart 3: Candlestick + MA5/MA10 + Volume
+    function calcMA(dayCount, rows) {
+      return rows.map((_, idx) => {
+        if (idx < dayCount - 1) return null;
+        let sum = 0;
+        for (let j = 0; j < dayCount; j++) sum += rows[idx - j].close;
+        return Number((sum / dayCount).toFixed(0));
+      });
+    }
+
+    function renderCandlestickChart(metricsList) {
+      const target = metricsList.find(m => m.code === state.candleCode) || metricsList[0];
+      if (!target) return;
+
+      const dates = target.rows.map(r => r.date);
+      const ohlc = target.rows.map(r => [r.open, r.close, r.low, r.high]);
+      const volumes = target.rows.map(r => ({
+        value: r.volume,
+        itemStyle: { color: r.close >= r.open ? '#f03e2f' : '#38a3f1' }
+      }));
+
+      charts.chartCandlestick.setOption({
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'cross' }
+        },
+        legend: { top: 0, data: [`${target.name} (${target.code})`, 'MA5', 'MA10'] },
+        axisPointer: { link: [{ xAxisIndex: 'all' }] },
+        grid: [
+          { left: 70, right: 25, top: 42, height: '54%' },
+          { left: 70, right: 25, top: '70%', height: '18%' }
+        ],
+        xAxis: [
+          { type: 'category', data: dates, boundaryGap: true, axisLine: { onZero: false } },
+          { type: 'category', gridIndex: 1, data: dates, boundaryGap: true, axisLabel: { show: false } }
+        ],
+        yAxis: [
+          { scale: true, splitArea: { show: true }, axisLabel: { formatter: v => fmtNum(v) } },
+          { scale: true, gridIndex: 1, splitNumber: 2, axisLabel: { formatter: v => (v / 1e6).toFixed(1) + 'M' } }
+        ],
+        dataZoom: [
+          { type: 'inside', xAxisIndex: [0, 1] },
+          { type: 'slider', xAxisIndex: [0, 1], bottom: 6, height: 18 }
+        ],
+        series: [
+          {
+            name: `${target.name} (${target.code})`,
+            type: 'candlestick',
+            data: ohlc,
+            itemStyle: {
+              color: '#f03e2f',
+              color0: '#38a3f1',
+              borderColor: '#f03e2f',
+              borderColor0: '#38a3f1'
+            }
+          },
+          {
+            name: 'MA5',
+            type: 'line',
+            data: calcMA(5, target.rows),
+            smooth: true,
+            lineStyle: { width: 2, color: '#f59e0b' },
+            symbol: 'none'
+          },
+          {
+            name: 'MA10',
+            type: 'line',
+            data: calcMA(10, target.rows),
+            smooth: true,
+            lineStyle: { width: 2, color: '#8b5cf6' },
+            symbol: 'none'
+          },
+          {
+            name: '거래량',
+            type: 'bar',
+            xAxisIndex: 1,
+            yAxisIndex: 1,
+            data: volumes
+          }
+        ]
+      }, true);
+    }
+
+    // Chart 4: Close Price Comparison
+    function renderClosePriceChart(metricsList, dates) {
+      const series = metricsList.map(m => {
+        const map = new Map(m.rows.map(r => [r.date, r.close]));
+        return {
+          name: m.name,
+          type: 'line',
+          smooth: 0.2,
+          lineStyle: { width: 2.5 },
+          itemStyle: { color: m.color },
+          data: dates.map(d => map.has(d) ? map.get(d) : null)
+        };
+      });
+
+      charts.chartClosePrice.setOption({
+        tooltip: { trigger: 'axis', valueFormatter: v => v != null ? fmtNum(v) + '원' : '-' },
+        legend: { top: 0 },
+        grid: { left: 72, right: 20, top: 40, bottom: 35 },
+        xAxis: { type: 'category', data: dates, boundaryGap: false },
+        yAxis: {
+          type: state.logScale ? 'log' : 'value',
+          scale: true,
+          axisLabel: { formatter: v => fmtNum(v) }
+        },
+        series
+      }, true);
+    }
+
+    // Chart 5: Daily Return (%) Bar Chart
+    function renderDailyReturnChart(metricsList, dates) {
+      const series = metricsList.map(m => {
+        const map = new Map(m.rows.map(r => [r.date, Number(r.dailyReturn.toFixed(2))]));
+        return {
+          name: m.name,
+          type: 'bar',
+          itemStyle: metricsList.length === 1
+            ? { color: p => (p.value >= 0 ? '#f03e2f' : '#38a3f1') }
+            : { color: m.color },
+          data: dates.map(d => map.has(d) ? map.get(d) : 0)
+        };
+      });
+
+      charts.chartDailyReturn.setOption({
+        tooltip: { trigger: 'axis', valueFormatter: v => `${v >= 0 ? '+' : ''}${v}%` },
+        legend: { top: 0 },
+        grid: { left: 50, right: 20, top: 40, bottom: 35 },
+        xAxis: { type: 'category', data: dates },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        series
+      }, true);
+    }
+
+    // Chart 6: Volume & Trading Value
+    function renderVolumeChart(metricsList, dates) {
+      const isValue = state.volumeMode === 'value';
+      const series = metricsList.map(m => {
+        const map = new Map(m.rows.map(r => [
+          r.date,
+          isValue ? Number(((r.close * r.volume) / 1e8).toFixed(0)) : Number((r.volume / 1e4).toFixed(1))
+        ]));
+        return {
+          name: m.name,
+          type: 'bar',
+          stack: metricsList.length > 1 ? 'total' : undefined,
+          itemStyle: { color: m.color },
+          data: dates.map(d => map.has(d) ? map.get(d) : 0)
+        };
+      });
+
+      charts.chartVolume.setOption({
+        tooltip: {
+          trigger: 'axis',
+          valueFormatter: v => isValue ? `${fmtNum(v)}억원` : `${fmtNum(v)}만주`
+        },
+        legend: { top: 0 },
+        grid: { left: 65, right: 20, top: 40, bottom: 35 },
+        xAxis: { type: 'category', data: dates },
+        yAxis: {
+          type: 'value',
+          axisLabel: { formatter: v => isValue ? `${fmtNum(v)}억` : `${fmtNum(v)}만` }
+        },
+        series
+      }, true);
+    }
+
+    // Chart 7: Intraday Range (%)
+    function renderIntradayRangeChart(metricsList, dates) {
+      const series = metricsList.map(m => {
+        const map = new Map(m.rows.map(r => [r.date, Number(r.intraday.toFixed(2))]));
+        return {
+          name: m.name,
+          type: 'line',
+          smooth: 0.2,
+          areaStyle: { opacity: 0.12 },
+          itemStyle: { color: m.color },
+          data: dates.map(d => map.has(d) ? map.get(d) : null)
+        };
+      });
+
+      charts.chartIntradayRange.setOption({
+        tooltip: { trigger: 'axis', valueFormatter: v => v != null ? `${v}%` : '-' },
+        legend: { top: 0 },
+        grid: { left: 50, right: 20, top: 40, bottom: 35 },
+        xAxis: { type: 'category', data: dates, boundaryGap: false },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        series
+      }, true);
+    }
+
+    // Chart 8: Multi-metric Radar
+    function renderRadarChart(metricsList) {
+      const norm = (val, min, max, invert = false) => {
+        if (max === min) return 75;
+        const score = ((val - min) / (max - min)) * 70 + 25;
+        return Number((invert ? 120 - score : score).toFixed(1));
+      };
+
+      const rets = metricsList.map(m => m.totalReturn);
+      const vols = metricsList.map(m => m.annVol);
+      const vals = metricsList.map(m => m.avgValue);
+      const ups = metricsList.map(m => m.upRatio);
+      const intrs = metricsList.map(m => m.avgIntraday);
+
+      const data = metricsList.map(m => ({
+        name: m.name,
+        value: [
+          norm(m.totalReturn, Math.min(...rets), Math.max(...rets)),
+          norm(m.annVol, Math.min(...vols), Math.max(...vols), true),
+          norm(m.avgValue, Math.min(...vals), Math.max(...vals)),
+          norm(m.upRatio, Math.min(...ups), Math.max(...ups)),
+          norm(m.avgIntraday, Math.min(...intrs), Math.max(...intrs), true)
+        ],
+        lineStyle: { width: 2.5, color: m.color },
+        itemStyle: { color: m.color },
+        areaStyle: { opacity: 0.15, color: m.color }
+      }));
+
+      charts.chartRadar.setOption({
+        tooltip: { trigger: 'item' },
+        legend: { bottom: 0 },
+        radar: {
+          radius: '58%',
+          center: ['50%', '46%'],
+          indicator: [
+            { name: '수익률', max: 100 },
+            { name: '안정성(저변동)', max: 100 },
+            { name: '거래대금', max: 100 },
+            { name: '상승일 비율', max: 100 },
+            { name: '장중 안정성', max: 100 }
+          ]
+        },
+        series: [{ type: 'radar', data }]
+      }, true);
+    }
+
+    // Chart 9: Correlation Matrix Heatmap
+    function pearson(xs, ys) {
+      const n = xs.length;
+      if (n < 2) return 1;
+      const mx = xs.reduce((a, b) => a + b, 0) / n;
+      const my = ys.reduce((a, b) => a + b, 0) / n;
+      let num = 0, dx = 0, dy = 0;
+      for (let i = 0; i < n; i++) {
+        const a = xs[i] - mx;
+        const b = ys[i] - my;
+        num += a * b;
+        dx += a * a;
+        dy += b * b;
+      }
+      return dx && dy ? num / Math.sqrt(dx * dy) : 0;
+    }
+
+    function renderCorrelationChart(metricsList, dates) {
+      const names = metricsList.map(m => m.name);
+      const retMaps = metricsList.map(m => new Map(m.rows.slice(1).map(r => [r.date, r.dailyReturn])));
+      const commonDates = dates.slice(1);
+      const heatData = [];
+
+      for (let i = 0; i < metricsList.length; i++) {
+        for (let j = 0; j < metricsList.length; j++) {
+          const xs = [], ys = [];
+          commonDates.forEach(d => {
+            if (retMaps[i].has(d) && retMaps[j].has(d)) {
+              xs.push(retMaps[i].get(d));
+              ys.push(retMaps[j].get(d));
+            }
+          });
+          const corr = i === j ? 1 : pearson(xs, ys);
+          heatData.push([i, j, Number(corr.toFixed(2))]);
+        }
+      }
+
+      charts.chartCorrelation.setOption({
+        tooltip: {
+          position: 'top',
+          formatter: p => `${names[p.value[0]]} ↔ ${names[p.value[1]]}<br/>상관계수: <strong>${p.value[2]}</strong>`
+        },
+        grid: { left: 75, right: 20, top: 15, bottom: 40 },
+        xAxis: { type: 'category', data: names, splitArea: { show: true } },
+        yAxis: { type: 'category', data: names, splitArea: { show: true } },
+        visualMap: {
+          min: -1,
+          max: 1,
+          calculable: false,
+          orient: 'horizontal',
+          left: 'center',
+          bottom: 0,
+          show: false,
+          inRange: { color: ['#38a3f1', '#f8fafc', '#f03e2f'] }
+        },
+        series: [{
+          type: 'heatmap',
+          data: heatData,
+          label: { show: true, fontWeight: 700, color: '#111' }
+        }]
+      }, true);
+    }
+
+    // Chart 10: Day-of-Week Average Return
+    function renderWeekdayChart(metricsList) {
+      const days = ['월', '화', '수', '목', '금'];
+      const dayIdxMap = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 };
+
+      const series = metricsList.map(m => {
+        const buckets = [[], [], [], [], []];
+        m.rows.slice(1).forEach(r => {
+          const wd = new Date(r.date + 'T00:00:00').getDay();
+          if (dayIdxMap[wd] !== undefined) buckets[dayIdxMap[wd]].push(r.dailyReturn);
+        });
+        const avgs = buckets.map(b => b.length ? Number((b.reduce((a, c) => a + c, 0) / b.length).toFixed(2)) : 0);
+        return {
+          name: m.name,
+          type: 'bar',
+          itemStyle: { color: m.color },
+          data: avgs
+        };
+      });
+
+      charts.chartWeekday.setOption({
+        tooltip: { trigger: 'axis', valueFormatter: v => `${v >= 0 ? '+' : ''}${v}%` },
+        legend: { top: 0 },
+        grid: { left: 45, right: 15, top: 38, bottom: 28 },
+        xAxis: { type: 'category', data: days },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        series
+      }, true);
+    }
+
+    // =========================================================================
+    // 7. Tables & CSV Export
+    // =========================================================================
+    function renderSummaryTable(metricsList) {
+      const tbody = document.querySelector('#summaryTable tbody');
+      tbody.innerHTML = metricsList.map(m => {
+        const retCls = m.totalReturn > 0 ? 'tag-up' : (m.totalReturn < 0 ? 'tag-down' : 'tag-flat');
+        return `
+          <tr>
+            <td><strong>${m.name}</strong></td>
+            <td>${m.code}</td>
+            <td>${fmtNum(m.firstClose)}원</td>
+            <td><strong>${fmtNum(m.lastClose)}원</strong></td>
+            <td><span class="${retCls}">${fmtPct(m.totalReturn)}</span></td>
+            <td>${fmtNum(m.maxHigh)}원</td>
+            <td>${fmtNum(m.minLow)}원</td>
+            <td>${fmtNum(m.avgVolume)}주</td>
+            <td>${fmtNum(m.avgValue / 1e8)}억원</td>
+            <td>${m.annVol.toFixed(2)}%</td>
+            <td>${m.upRatio.toFixed(1)}%</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderDetailTable(metricsList) {
+      const allEnriched = metricsList.flatMap(m => m.rows);
+      allEnriched.sort((a, b) => {
+        const va = a[state.sortKey];
+        const vb = b[state.sortKey];
+        const cmp = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
+        return state.sortAsc ? cmp : -cmp;
+      });
+
+      const tbody = document.querySelector('#detailTable tbody');
+      tbody.innerHTML = allEnriched.map(r => {
+        const cls = r.dailyReturn > 0 ? 'tag-up' : (r.dailyReturn < 0 ? 'tag-down' : 'tag-flat');
+        return `
+          <tr>
+            <td><strong>${r.name}</strong></td>
+            <td>${r.code}</td>
+            <td>${r.date}</td>
+            <td>${fmtNum(r.open)}</td>
+            <td>${fmtNum(r.high)}</td>
+            <td>${fmtNum(r.low)}</td>
+            <td><strong>${fmtNum(r.close)}</strong></td>
+            <td><span class="${cls}">${fmtPct(r.dailyReturn)}</span></td>
+            <td>${r.intraday.toFixed(2)}%</td>
+            <td>${fmtNum(r.volume)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function exportFilteredCsv() {
+      const rows = getFilteredRows();
+      if (!rows.length) return alert('내보낼 필터 결과가 없습니다.');
+      const header = ['종목명', '종목코드', '날짜', '시가', '고가', '저가', '종가', '거래량'];
+      const csvLines = [
+        header.join(','),
+        ...rows.map(r => [r.name, r.code, r.date, r.open, r.high, r.low, r.close, r.volume].join(','))
+      ];
+      const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `국내_주식_필터결과_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 8. Event Listeners & Boot
+    // =========================================================================
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const parsed = parseWorkbook(wb);
+          loadDataset(parsed, `업로드 파일: ${file.name}`);
+        } catch (err) {
+          console.error(err);
+          alert('엑셀 파일을 읽는 중 오류가 발생했습니다: ' + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initCharts();
+
+      const defaultRecords = DEFAULT_RAW_ROWS.map(r => ({
+        name: r[0], code: r[1], date: r[2],
+        open: r[3], high: r[4], low: r[5], close: r[6], volume: r[7]
+      }));
+      loadDataset(defaultRecords, '기본 내장: 국내_주식_데이터_분석_20261204.xlsx');
+
+      // Search input
+      document.getElementById('searchInput').addEventListener('input', e => {
+        state.searchQuery = e.target.value;
+        updateDashboard();
+      });
+
+      // Date filters
+      document.getElementById('startDateInput').addEventListener('change', e => {
+        state.startDate = e.target.value;
+        updateDashboard();
+      });
+      document.getElementById('endDateInput').addEventListener('change', e => {
+        state.endDate = e.target.value;
+        updateDashboard();
+      });
+
+      // Clear filters
+      document.getElementById('clearFilterBtn').addEventListener('click', () => {
+        state.searchQuery = '';
+        state.selectedCodes.clear();
+        const dates = Array.from(new Set(state.allData.map(r => r.date))).sort();
+        state.startDate = dates[0] || '';
+        state.endDate = dates[dates.length - 1] || '';
+        document.getElementById('searchInput').value = '';
+        document.getElementById('startDateInput').value = state.startDate;
+        document.getElementById('endDateInput').value = state.endDate;
+        renderStockPills();
+        updateDashboard();
+      });
+
+      // Candlestick stock selector
+      document.getElementById('candleStockSelect').addEventListener('change', e => {
+        state.candleCode = e.target.value;
+        const activeStocks = getFilteredStocks();
+        const filteredRows = getFilteredRows();
+        const metricsList = activeStocks
+          .map(s => computeStockMetrics(filteredRows.filter(r => r.code === s.code)))
+          .filter(Boolean);
+        renderCandlestickChart(metricsList);
+      });
+
+      // Log scale & volume mode
+      document.getElementById('logScaleToggle').addEventListener('change', e => {
+        state.logScale = e.target.checked;
+        updateDashboard();
+      });
+      document.getElementById('volumeModeSelect').addEventListener('change', e => {
+        state.volumeMode = e.target.value;
+        updateDashboard();
+      });
+
+      // Table sorting
+      document.querySelectorAll('#detailTable th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+          const key = th.dataset.sort;
+          if (state.sortKey === key) state.sortAsc = !state.sortAsc;
+          else { state.sortKey = key; state.sortAsc = true; }
+          updateDashboard();
+        });
+      });
+
+      // File upload & Drag-Drop
+      const fileInput = document.getElementById('excelFileInput');
+      const dropZone = document.getElementById('dropZone');
+      fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+      dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+      dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+      });
+
+      // Reset default & Export CSV
+      document.getElementById('resetDefaultBtn').addEventListener('click', () => {
+        loadDataset(defaultRecords, '기본 내장: 국내_주식_데이터_분석_20261204.xlsx');
+      });
+      document.getElementById('exportCsvBtn').addEventListener('click', exportFilteredCsv);
+    });
+  </script>
+</body>
+</html>
